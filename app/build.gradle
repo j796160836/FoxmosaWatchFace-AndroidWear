@@ -1,29 +1,34 @@
-apply plugin: 'com.android.application'
+plugins {
+	alias(libs.plugins.android.application)
+}
 
 android {
-	compileSdkVersion Integer.parseInt(project.ANDROID_BUILD_SDK_VERSION)
-	buildToolsVersion project.ANDROID_BUILD_TOOLS_VERSION
+	namespace = "com.johnnyworks.foxmosawatchface"
+	compileSdk = Integer.parseInt(project.ANDROID_COMPILE_SDK_VERSION)
 
 	defaultConfig {
-		applicationId "com.johnnyworks.foxmosawatchface"
-		minSdkVersion 18
-		targetSdkVersion Integer.parseInt(project.ANDROID_BUILD_TARGET_SDK_VERSION)
-        versionCode Integer.parseInt(project.ANDROID_BUILD_VERSION_CODE)
-        versionName project.ANDROID_BUILD_VERSION_NAME
+		applicationId = "com.johnnyworks.foxmosawatchface"
+		minSdk = 23
+		targetSdk = Integer.parseInt(project.ANDROID_TARGET_SDK_VERSION)
+		versionCode = Integer.parseInt(project.ANDROID_BUILD_VERSION_CODE)
+		versionName = project.ANDROID_BUILD_VERSION_NAME
+		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 	}
 	buildTypes {
-        debug {
-            embedMicroApp = true
-        }
 		release {
-			minifyEnabled false
-			proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+			minifyEnabled = false
+			proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 		}
+	}
+	compileOptions {
+		sourceCompatibility = JavaVersion.VERSION_17
+		targetCompatibility = JavaVersion.VERSION_17
 	}
 }
 
 dependencies {
-	compile fileTree(dir: 'libs', include: ['*.jar'])
-	compile 'com.android.support:appcompat-v7:22.1.1'
-    wearApp project(':wear')
+	implementation fileTree(dir: 'libs', include: ['*.jar'])
+	implementation libs.androidx.appcompat
+	androidTestImplementation libs.junit
+	androidTestImplementation libs.androidx.junit
 }
