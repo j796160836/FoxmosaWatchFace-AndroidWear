@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One layout per screen shape; the system picks the one matching the device. -->
+<WatchFaces>
+    <WatchFace shape="CIRCLE" width="450" height="450" file="@raw/watchface" />
+    <WatchFace shape="RECTANGLE" width="450" height="450" file="@raw/watchface_rect" />
+</WatchFaces>

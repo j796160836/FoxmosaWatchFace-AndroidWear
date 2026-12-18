@@ -1,33 +1,97 @@
+import javax.inject.Inject
+
 plugins {
 	alias(libs.plugins.android.application)
 }
 
+// Watch Face Format version: written to the manifest and used by the validator.
+def wffVersion = 1
+
+// Watch Face Format watch face: resource-only, no code.
 android {
+	// No Kotlin code: keep AGP 9 from adding kotlin-stdlib to the package.
+	enableKotlin = false
 	namespace = "com.johnnyworks.foxmosawatchface"
 	compileSdk = Integer.parseInt(project.ANDROID_COMPILE_SDK_VERSION)
 
 	defaultConfig {
 		applicationId = "com.johnnyworks.foxmosawatchface"
-		minSdk = 25
+		// Watch Face Format version 1 requires Wear OS 4 (API 33).
+		minSdk = 33
 		targetSdk = Integer.parseInt(project.ANDROID_TARGET_SDK_VERSION)
 		versionCode = Integer.parseInt(project.ANDROID_BUILD_VERSION_CODE)
 		versionName = project.ANDROID_BUILD_VERSION_NAME
+		manifestPlaceholders = [wffVersion: wffVersion.toString()]
 	}
 	buildTypes {
-		release {
-			minifyEnabled = false
-			proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+		// R8 strips the generated R classes so the APK carries no dex code.
+		// Resource shrinking must stay off: watchface.xml references resources by name.
+		debug {
+			minifyEnabled = true
+			shrinkResources = false
 		}
-	}
-	compileOptions {
-		sourceCompatibility = JavaVersion.VERSION_17
-		targetCompatibility = JavaVersion.VERSION_17
+		release {
+			minifyEnabled = true
+			shrinkResources = false
+		}
 	}
 }
 
-dependencies {
-	implementation fileTree(dir: 'libs', include: ['*.jar'])
-	implementation libs.google.wearable.support
-	compileOnly libs.google.wearable
-	implementation libs.play.services.wearable
+/**
+ * Validates the watch face XML files with Google's WFF validator.
+ * The validator always exits with 0, so the result is read from its output.
+ */
+abstract class ValidateWatchFaceTask extends DefaultTask {
+	@InputFile
+	@PathSensitive(PathSensitivity.NONE)
+	abstract RegularFileProperty getValidatorJar()
+
+	@InputFiles
+	@PathSensitive(PathSensitivity.RELATIVE)
+	abstract ConfigurableFileCollection getWatchFaceFiles()
+
+	@Input
+	abstract Property<Integer> getFormatVersion()
+
+	@OutputFile
+	abstract RegularFileProperty getReport()
+
+	@Inject
+	abstract ExecOperations getExecOperations()
+
+	@TaskAction
+	void validate() {
+		def files = watchFaceFiles.files.sort { it.name }
+		if (files.isEmpty()) {
+			throw new GradleException("No watch face XML files found to validate.")
+		}
+		def output = new ByteArrayOutputStream()
+		def jar = validatorJar.get().asFile
+		execOperations.javaexec {
+			it.classpath(jar)
+			args = [formatVersion.get().toString()] + files*.absolutePath
+			standardOutput = output
+			errorOutput = output
+			ignoreExitValue = true
+		}
+		def text = output.toString('UTF-8')
+		report.get().asFile.text = text
+		def passed = text.readLines().count { it.contains('PASSED') }
+		if (text.contains('FAILED') || text.contains('SEVERE') || passed != files.size()) {
+			throw new GradleException("Watch face validation failed (format version ${formatVersion.get()}):\n" + text)
+		}
+		logger.lifecycle("Watch face validation passed: ${files*.name.join(', ')}")
+	}
 }
+
+def validateWatchFace = tasks.register('validateWatchFace', ValidateWatchFaceTask) {
+	group = 'verification'
+	description = 'Validates res/raw watch face XML against the Watch Face Format schema.'
+	validatorJar = rootProject.layout.projectDirectory.file('tools/wff-validator/wff-validator.jar')
+	watchFaceFiles.from(fileTree('src/main/res/raw') { include '*.xml' })
+	formatVersion = wffVersion
+	report = layout.buildDirectory.file('reports/wff-validation/report.txt')
+}
+
+// Run as part of `./gradlew test` and `./gradlew check` (AGP registers `test` lazily).
+tasks.named { it in ['test', 'check'] }.configureEach { dependsOn validateWatchFace }
